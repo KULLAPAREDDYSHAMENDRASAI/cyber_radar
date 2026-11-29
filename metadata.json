@@ -1,0 +1,6 @@
+{
+  "name": "Cyber Event Radar",
+  "description": "Autonomous AI-powered cybersecurity event discovery, verification, geospatial filtering, and personalized Gmail digest platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

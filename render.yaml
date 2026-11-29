@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: cyber-event-radar
+    runtime: docker
+    plan: starter
+    healthCheckPath: /health
+    disk:
+      name: cyber-radar-data
+      mountPath: /app/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "3000"
+      - key: DATABASE_URL
+        value: sqlite:////app/data/cyber_radar.db
+      - key: APP_TIMEZONE
+        value: Asia/Kolkata
+      - key: DEFAULT_RADIUS_KM
+        value: "200"
+      - key: GROQ_MODEL
+        value: llama-3.3-70b-versatile
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: GROQ_API_KEY
+        sync: false
+      - key: ADMIN_PASSCODE
+        sync: false
+      - key: APP_URL
+        sync: false
