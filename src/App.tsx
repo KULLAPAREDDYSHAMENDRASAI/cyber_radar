@@ -23,7 +23,7 @@ import { LocationsPage } from './pages/LocationsPage';
 import { NearbyPage } from './pages/NearbyPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { OnlinePage } from './pages/OnlinePage';
-import { OverviewPage } from './pages/OverviewPage';
+import { OverviewPage, type ExplorerFilterPreset } from './pages/OverviewPage';
 import { PreferencesPage } from './pages/PreferencesPage';
 import { getAdminSessionToken, radarApi } from './services/api';
 import {
@@ -82,6 +82,9 @@ export default function App() {
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [refreshSignal, setRefreshSignal] = useState(0);
+  const [explorerPreset, setExplorerPreset] = useState<
+    (ExplorerFilterPreset & { nonce: number }) | null
+  >(null);
 
   const loadCoreData = useCallback(async () => {
     try {
@@ -347,6 +350,10 @@ export default function App() {
               onRunSearch={handleRunDiscovery}
               onSelectEvent={setSelectedEvent}
               onNavigate={(tab) => setActiveTab(tab as NavTab)}
+              onExploreWithFilters={(filters) => {
+                setExplorerPreset({ ...filters, nonce: Date.now() });
+                setActiveTab('explorer');
+              }}
             />
           )}
 
@@ -355,6 +362,7 @@ export default function App() {
               timezone={timezone}
               canMutate={canMutate}
               refreshSignal={refreshSignal}
+              initialPreset={explorerPreset}
               onSelectEvent={setSelectedEvent}
               onOpenAddEvent={() => setAddModalOpen(true)}
             />

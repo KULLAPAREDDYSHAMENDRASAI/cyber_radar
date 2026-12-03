@@ -5,10 +5,13 @@ import type { CyberEvent } from '../types/radar';
 import { CYBER_CATEGORIES } from '../utils/formatters';
 import { EventListRow } from '../components/EventListRow';
 
+import type { ExplorerFilterPreset } from './OverviewPage';
+
 interface ExplorerPageProps {
   timezone: string;
   canMutate: boolean;
   refreshSignal: number;
+  initialPreset?: (ExplorerFilterPreset & { nonce: number }) | null;
   onSelectEvent: (ev: CyberEvent) => void;
   onOpenAddEvent: () => void;
 }
@@ -17,6 +20,7 @@ export const ExplorerPage: React.FC<ExplorerPageProps> = ({
   timezone,
   canMutate,
   refreshSignal,
+  initialPreset,
   onSelectEvent,
   onOpenAddEvent,
 }) => {
@@ -25,14 +29,53 @@ export const ExplorerPage: React.FC<ExplorerPageProps> = ({
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState('');
   const [locationFilter, setLocationFilter] = useState('');
-  const [category, setCategory] = useState('');
+  const [category, setCategory] = useState(initialPreset?.category || '');
   const [difficulty, setDifficulty] = useState('');
-  const [eventFormat, setEventFormat] = useState('');
+  const [eventFormat, setEventFormat] = useState(initialPreset?.eventFormat || '');
   const [freeFilter, setFreeFilter] = useState('');
-  const [verificationStatus, setVerificationStatus] = useState('');
-  const [sortBy, setSortBy] = useState('start_datetime');
-  const [sortDir, setSortDir] = useState('asc');
+  const [verificationStatus, setVerificationStatus] = useState(
+    initialPreset?.verificationStatus || ''
+  );
+  const [sortBy, setSortBy] = useState(initialPreset?.sortBy || 'start_datetime');
+  const [sortDir, setSortDir] = useState(initialPreset?.sortDir || 'asc');
   const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    if (!initialPreset) return;
+    setQ('');
+    setLocationFilter('');
+    setCategory(initialPreset.category || '');
+    setDifficulty('');
+    setEventFormat(initialPreset.eventFormat || '');
+    setFreeFilter('');
+    setVerificationStatus(initialPreset.verificationStatus || '');
+    setSortBy(initialPreset.sortBy || 'start_datetime');
+    setSortDir(initialPreset.sortDir || 'asc');
+    setPage(1);
+  }, [initialPreset]);
+
+  const hasFilters = Boolean(
+    q ||
+      locationFilter ||
+      category ||
+      difficulty ||
+      eventFormat ||
+      freeFilter ||
+      verificationStatus
+  );
+
+  const resetFilters = () => {
+    setQ('');
+    setLocationFilter('');
+    setCategory('');
+    setDifficulty('');
+    setEventFormat('');
+    setFreeFilter('');
+    setVerificationStatus('');
+    setSortBy('start_datetime');
+    setSortDir('asc');
+    setPage(1);
+  };
 
   useEffect(() => {
     let active = true;
@@ -207,7 +250,18 @@ export const ExplorerPage: React.FC<ExplorerPageProps> = ({
 
       {/* Results Header */}
       <div className="flex items-center justify-between text-xs text-[#888888]">
-        <span className="font-mono tabular-nums">{total} matching events</span>
+        <div className="flex items-center gap-3">
+          <span className="font-mono tabular-nums">{total} matching events</span>
+          {hasFilters && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="text-[#00BFFF] hover:underline"
+            >
+              Reset filters
+            </button>
+          )}
+        </div>
         <span className="font-mono tabular-nums">Page {page}</span>
       </div>
 
