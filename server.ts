@@ -129,13 +129,13 @@ async function main() {
       target: FASTAPI_TARGET,
       changeOrigin: false,
       pathFilter: ['/api', '/health', '/docs', '/openapi.json'],
-      proxyTimeout: 60000,
-      timeout: 60000,
+      proxyTimeout: 180000,
+      timeout: 180000,
       on: {
         error: (err, _req, res) => {
           console.error('FastAPI proxy error:', err.message);
           if ('writeHead' in res && !res.headersSent) {
-            res.writeHead(502, { 'Content-Type': 'application/json' });
+            res.writeHead(500, { 'Content-Type': 'application/json' });
             res.end(
               JSON.stringify({
                 detail: `Backend service temporarily unavailable (${err.message}). Please retry in a moment.`,

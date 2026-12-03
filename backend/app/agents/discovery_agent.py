@@ -79,22 +79,88 @@ async def run_discovery_pipeline(db: Session, check_live_http: bool = True) -> d
                 status=res.status,
             )
             db.add(log_entry)
-            db.flush()
+            db.commit()
 
             added = 0
             updated = 0
             verified = 0
             rejected = 0
 
+            kept_candidates: list[tuple[RawEventCandidate, Optional[float], Optional[float], dict]] = []
             for cand in res.events:
                 try:
-                    outcome = await _process_candidate(
-                        db=db,
-                        cand=cand,
+                    lat: Optional[float] = None
+                    lon: Optional[float] = None
+                    if cand.event_format in ("Physical", "Hybrid"):
+                        geo_query = ", ".join(p for p in [cand.city, cand.state, cand.country] if p) or cand.venue
+                        coords = await geocode_query(geo_query, db, allow_remote=True)
+                        if coords:
+                            lat, lon, _ = coords
+
+                    included, _reason, dist_info = evaluate_event_inclusion(
+                        event_format=cand.event_format,
+                        online_details=cand.online_details,
+                        venue=cand.venue,
+                        latitude=lat,
+                        longitude=lon,
                         locations=locations,
                         user_settings=user_settings,
+                        is_free=cand.is_free,
+                    )
+                    if not included:
+                        rejected += 1
+                    else:
+                        kept_candidates.append((cand, lat, lon, dist_info))
+                except Exception as exc:
+                    rejected += 1
+                    logger.warning(f"Error filtering candidate '{cand.event_title}': {exc}")
+
+            sem = asyncio.Semaphore(6)
+
+            async def _enrich_one(
+                item: tuple[RawEventCandidate, Optional[float], Optional[float], dict]
+            ):
+                cand, lat, lon, dist_info = item
+                async with sem:
+                    analysis, ai_engine = await classify_event_candidate(cand)
+                    start_utc = ensure_utc(cand.start_datetime)
+                    end_utc = ensure_utc(cand.end_datetime)
+                    verification = await verify_event_record(
+                        official_url=cand.official_url,
+                        registration_url=cand.registration_url,
+                        start_datetime=start_utc,
+                        end_datetime=end_utc,
+                        event_format=cand.event_format,
+                        latitude=lat,
+                        longitude=lon,
+                        online_details=cand.online_details,
                         check_live_http=check_live_http,
                     )
+                    return (cand, lat, lon, dist_info, analysis, ai_engine, verification)
+
+            enriched_results = await asyncio.gather(
+                *(_enrich_one(item) for item in kept_candidates),
+                return_exceptions=True,
+            )
+
+            for item_res in enriched_results:
+                if isinstance(item_res, Exception):
+                    rejected += 1
+                    logger.warning(f"Error enriching candidate: {item_res}")
+                    continue
+                cand, lat, lon, dist_info, analysis, ai_engine, verification = item_res
+                try:
+                    outcome = _persist_candidate(
+                        db=db,
+                        cand=cand,
+                        lat=lat,
+                        lon=lon,
+                        dist_info=dist_info,
+                        analysis=analysis,
+                        ai_engine=ai_engine,
+                        verification=verification,
+                    )
+                    db.commit()
                     if outcome == "added":
                         added += 1
                     elif outcome == "updated":
@@ -104,8 +170,9 @@ async def run_discovery_pipeline(db: Session, check_live_http: bool = True) -> d
                     if outcome in ("added", "updated"):
                         verified += 1
                 except Exception as exc:
+                    db.rollback()
                     rejected += 1
-                    logger.warning(f"Error processing candidate '{cand.event_title}': {exc}")
+                    logger.warning(f"Error persisting candidate '{cand.event_title}': {exc}")
 
             log_entry.events_added = added
             log_entry.events_updated = updated
@@ -136,53 +203,24 @@ async def run_discovery_pipeline(db: Session, check_live_http: bool = True) -> d
         return summary
 
 
-async def _process_candidate(
+def _persist_candidate(
     *,
     db: Session,
     cand: RawEventCandidate,
-    locations: list[Location],
-    user_settings: Optional[UserSettings],
-    check_live_http: bool,
+    lat: Optional[float],
+    lon: Optional[float],
+    dist_info: dict,
+    analysis,
+    ai_engine: str,
+    verification,
 ) -> str:
-    # Geocode if physical/hybrid venue exists
-    lat: Optional[float] = None
-    lon: Optional[float] = None
-    if cand.event_format in ("Physical", "Hybrid"):
-        geo_query = ", ".join(p for p in [cand.city, cand.state, cand.country] if p) or cand.venue
-        coords = await geocode_query(geo_query, db, allow_remote=True)
-        if coords:
-            lat, lon, _ = coords
-
-    included, _reason, dist_info = evaluate_event_inclusion(
-        event_format=cand.event_format,
-        online_details=cand.online_details,
-        venue=cand.venue,
-        latitude=lat,
-        longitude=lon,
-        locations=locations,
-        user_settings=user_settings,
-        is_free=cand.is_free,
+    fee_str, is_free = normalize_fee(
+        analysis.fee if analysis.fee != "Not specified" else cand.fee,
+        cand.is_free,
     )
-    if not included:
-        return "rejected"
-
-    analysis, ai_engine = await classify_event_candidate(cand)
-    fee_str, is_free = normalize_fee(analysis.fee if analysis.fee != "Not specified" else cand.fee, cand.is_free)
     start_utc = ensure_utc(cand.start_datetime)
     end_utc = ensure_utc(cand.end_datetime)
     deadline_utc = ensure_utc(cand.registration_deadline)
-
-    verification = await verify_event_record(
-        official_url=cand.official_url,
-        registration_url=cand.registration_url,
-        start_datetime=start_utc,
-        end_datetime=end_utc,
-        event_format=cand.event_format,
-        latitude=lat,
-        longitude=lon,
-        online_details=cand.online_details,
-        check_live_http=check_live_http,
-    )
 
     if verification.verification_status == "Completed":
         return "rejected"

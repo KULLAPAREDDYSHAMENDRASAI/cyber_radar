@@ -355,7 +355,7 @@ def test_api_authentication_and_event_crud(api_client):
     # Claim admin passcode on first run
     claim_resp = api_client.post(
         "/api/auth/claim-admin",
-        json={"passcode": "cyber-test-pass-123", "email": "student@example.edu"},
+        json={"passcode": "test-passcode-fixture", "email": "student@example.edu"},
     )
     assert claim_resp.status_code == 200
     token = claim_resp.json()["token"]
@@ -426,7 +426,7 @@ def test_discovery_pipeline_and_search_run_endpoint(api_client):
 
     claim_resp = api_client.post(
         "/api/auth/claim-admin",
-        json={"passcode": "cyber-test-pass-123", "email": "student@example.edu"},
+        json={"passcode": "test-passcode-fixture", "email": "student@example.edu"},
     )
     token = claim_resp.json()["token"]
 
@@ -534,7 +534,7 @@ def test_notifications_test_and_digest_with_google_token_and_utf8(api_client, db
                     "Authorization": "Bearer ya29.test-token",
                     "X-Gmail-Access-Token": "ya29.test-token",
                 },
-                json={"recipient_email": "breachbites.learn@gmail.com", "confirmed_by_user": True},
+                json={"recipient_email": "recipient@example.com", "confirmed_by_user": True},
             )
             assert test_resp.status_code == 200
             assert test_resp.json()["status"] == "sent"
@@ -546,7 +546,7 @@ def test_notifications_test_and_digest_with_google_token_and_utf8(api_client, db
                     "X-Gmail-Access-Token": "ya29.test-token",
                 },
                 json={
-                    "recipient_email": "breachbites.learn@gmail.com",
+                    "recipient_email": "recipient@example.com",
                     "confirmed_by_user": True,
                     "preview_only": False,
                 },
@@ -646,5 +646,46 @@ async def test_groq_model_not_found_fallback_resolution():
         assert groq_service.get_active_groq_model() == "llama-3.1-8b-instant"
 
     groq_service.reset_groq_model_cache()
+
+
+def test_notifications_gmail_errors_return_json_without_gateway_codes(api_client):
+    claim_resp = api_client.post(
+        "/api/auth/claim-admin",
+        json={"passcode": "test-passcode-fixture", "email": "student@example.edu"},
+    )
+    token = claim_resp.json()["token"]
+
+    with patch(
+        "backend.app.api.routes.notifications.send_via_gmail_api",
+        new=AsyncMock(return_value=(False, "Gmail OAuth token expired or invalid (Invalid Credentials).")),
+    ):
+        resp = api_client.post(
+            "/api/notifications/test",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "X-Gmail-Access-Token": "ya29.expired",
+            },
+            json={"recipient_email": "student@example.edu", "confirmed_by_user": True},
+        )
+        assert resp.status_code == 401
+        assert resp.status_code not in (403, 502, 503, 504)
+        assert "expired or invalid" in resp.json()["detail"].lower()
+
+    with patch(
+        "backend.app.api.routes.notifications.send_via_gmail_api",
+        new=AsyncMock(return_value=(False, "Gmail API error (403): Gmail API disabled.")),
+    ):
+        resp2 = api_client.post(
+            "/api/notifications/test",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "X-Gmail-Access-Token": "ya29.blocked",
+            },
+            json={"recipient_email": "student@example.edu", "confirmed_by_user": True},
+        )
+        assert resp2.status_code == 400
+        assert resp2.status_code not in (403, 502, 503, 504)
+        assert "gmail api error" in resp2.json()["detail"].lower()
+
 
 

@@ -94,7 +94,9 @@ async def send_test_email(
     db.commit()
     db.refresh(record)
     if not ok:
-        raise HTTPException(status_code=502, detail=err or "Gmail send failed")
+        err_msg = err or "Gmail send failed"
+        err_status = 401 if "expired or invalid" in err_msg.lower() else 400
+        raise HTTPException(status_code=err_status, detail=err_msg)
     return {"status": "sent", "notification": NotificationOut.model_validate(record)}
 
 
@@ -172,5 +174,7 @@ async def send_digest_email(
         )
     db.commit()
     if not ok:
-        raise HTTPException(status_code=502, detail=err or "Gmail digest send failed")
+        err_msg = err or "Gmail digest send failed"
+        err_status = 401 if "expired or invalid" in err_msg.lower() else 400
+        raise HTTPException(status_code=err_status, detail=err_msg)
     return {"status": "sent", "events_reported": len(seen_ids), "recipient": recipient}

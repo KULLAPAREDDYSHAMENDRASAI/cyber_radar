@@ -62,7 +62,22 @@ async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (resp.status === 204) {
     return undefined as T;
   }
-  return resp.json() as Promise<T>;
+  const bodyText = await resp.text();
+  if (!bodyText) {
+    return undefined as T;
+  }
+  const trimmed = bodyText.trim();
+  const contentType = (resp.headers.get('content-type') || '').toLowerCase();
+  if (contentType.includes('text/html') || trimmed.startsWith('<')) {
+    throw new Error(
+      'Received an HTML response instead of API JSON (the backend may still be starting or an upstream gateway interrupted the request). Please retry in a few seconds.'
+    );
+  }
+  try {
+    return JSON.parse(bodyText) as T;
+  } catch {
+    throw new Error(`Invalid JSON response from ${path}. Please retry in a moment.`);
+  }
 }
 
 export const radarApi = {

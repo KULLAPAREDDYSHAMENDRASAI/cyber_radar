@@ -24,8 +24,9 @@ npm install
 python3 -m venv .venv
 .venv/bin/pip install -r backend/requirements.txt
 
-# 3. Configure environment variables
+# 3. Configure environment variables & optional Gmail OAuth client template
 cp .env.example .env
+cp firebase-applet-config.example.json firebase-applet-config.json  # or set VITE_FIREBASE_* in .env
 
 # 4. Run full-stack application (Express + FastAPI + Vite on port 3000)
 npm run dev
@@ -38,7 +39,10 @@ npm start
 .venv/bin/pytest -v
 ```
 
-## Deployment
+## Deployment & Contributing
 
-Includes production configurations for **Docker** (`Dockerfile`), **Render** (`render.yaml`), and **Railway** (`railway.toml`). See `docs/architecture.md`, `docs/installation.md`, and `docs/api.md` for detailed documentation.
+Includes production configurations for **Docker** (`Dockerfile`), **Render** (`render.yaml`), and **Railway** (`railway.toml`). See `docs/architecture.md`, `docs/installation.md`, `docs/api.md`, `CONTRIBUTING.md`, and `SECURITY.md` for details.
+
+Licensed under the **Apache License 2.0** (`LICENSE`).
+
 

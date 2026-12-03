@@ -19,3 +19,6 @@ logs/
 *.db-shm
 *.tsbuildinfo
 public/assets/aistudio/
+firebase-applet-config.json
+!firebase-applet-config.example.json
+

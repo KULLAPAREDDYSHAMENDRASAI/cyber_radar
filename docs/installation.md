@@ -50,5 +50,7 @@ git push -u origin main
   - `APP_URL`: Public HTTPS deployment URL (CORS also auto-allows `RENDER_EXTERNAL_URL` and `RAILWAY_PUBLIC_DOMAIN`)
 
 ### 3. Authorized Domain for Gmail OAuth
-- After your production URL is live, add the deployed hostname (e.g., `cyber-event-radar.onrender.com`) under **Firebase Console -> Authentication -> Settings -> Authorized domains** so browser-based Google Sign-In (`gmail.send` scope) works on the deployed domain.
+- Copy `firebase-applet-config.example.json` to `firebase-applet-config.json` (or configure `VITE_FIREBASE_*` environment variables) with your own Firebase/Google Cloud OAuth client credentials.
+- After your production URL is live, add the deployed hostname (e.g., `your-app.example.com`) under **Firebase Console -> Authentication -> Settings -> Authorized domains** so browser-based Google Sign-In (`gmail.send` scope) works on the deployed domain.
+
 
